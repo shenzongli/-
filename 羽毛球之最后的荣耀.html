@@ -1,0 +1,2525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>羽毛球·最后的荣耀 - 无间地狱版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #1f2937;
+            --primary-color: #4f46e5;
+            --player1-color: #10b981; /* 我方改为绿色 */
+            --player2-color: #ef4444; /* 对方改为红色 */
+            --player3-color: #f59e0b; /* 第三个AI改为橙色 */
+            --ai-color: #ef4444; /* AI也改为红色 */
+            --shuttle-cork: #fcd34d;
+            --shuttle-feather: #f8fafc;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: #f3f4f6;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            width: 100%;
+            position: relative;
+        }
+        #game-canvas {
+            border: 4px solid var(--primary-color);
+            background-color: #374151;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+        }
+        .status-box { background-color: #374151; }
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .btn-primary:hover:not(:disabled) {
+            background-color: #6366f1;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            transform: translateY(-2px);
+        }
+        .score-board p { font-variant-numeric: tabular-nums; }
+        @keyframes pulse-serve {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .shuttle-ready { animation: pulse-serve 1s infinite; }
+        #start-screen {
+            background: rgba(31, 41, 55, 0.95);
+            backdrop-filter: blur(5px);
+        }
+        @keyframes score-bounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+        .score-animate {
+            animation: score-bounce 0.5s ease;
+            color: #fbbf24 !important;
+        }
+        #pause-overlay {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(3px);
+        }
+        .difficulty-btn {
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .difficulty-btn:hover { transform: translateY(-2px); }
+        .difficulty-btn.active {
+            border-color: white;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+        .difficulty-easy { background-color: #10b981; color: white; }
+        .difficulty-normal { background-color: #3b82f6; color: white; }
+        .difficulty-hard { background-color: #ef4444; color: white; }
+        .difficulty-infinite-hell {
+            background-color: #8b5cf6;
+            color: white;
+            background: linear-gradient(45deg, #8b5cf6, #dc2626, #8b5cf6);
+            background-size: 200% 200%;
+            animation: gradient-shift 3s ease infinite;
+        }
+        .difficulty-invincible {
+            background-color: #000000;
+            color: white;
+            background: linear-gradient(45deg, #000000, #ffd700, #000000);
+            background-size: 200% 200%;
+            animation: gradient-shift 2s ease infinite;
+            text-shadow: 0 0 10px #ffd700;
+        }
+
+        @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 胜利/失败弹窗样式 */
+        #result-overlay {
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+        }
+
+        @keyframes win-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .win-text {
+            background: linear-gradient(45deg, #FFD700, #FFA500, #FF8C00);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: win-pulse 1.5s ease-in-out infinite;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        .lose-text {
+            background: linear-gradient(45deg, #808080, #A9A9A9, #696969);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 0 10px rgba(128, 128, 128, 0.3);
+        }
+
+        @keyframes confetti-fall {
+            0% {
+                transform: translateY(-100px) rotate(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(500px) rotate(360deg);
+                opacity: 0;
+            }
+        }
+
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+            animation: confetti-fall 2s linear forwards;
+        }
+
+        .combo-counter {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #FFD700;
+            border-radius: 10px;
+            padding: 10px 15px;
+            text-align: center;
+            z-index: 100;
+        }
+
+        .combo-number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #FFD700;
+            text-shadow: 0 0 10px #FFD700;
+        }
+
+        .combo-label {
+            font-size: 0.8rem;
+            color: #fff;
+            margin-top: -5px;
+        }
+
+        @keyframes combo-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .combo-pulse {
+            animation: combo-pulse 0.3s ease;
+        }
+
+        .combo-bonus {
+            position: absolute;
+            color: #FFD700;
+            font-weight: bold;
+            font-size: 1.2rem;
+            pointer-events: none;
+            animation: float-up 1s ease-out forwards;
+        }
+
+        @keyframes float-up {
+            0% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-50px);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container mx-auto relative">
+    <h1 class="text-4xl font-extrabold text-center mb-6 text-indigo-400 drop-shadow-md">
+        <i class="fas fa-feather-alt mr-3"></i>羽毛球·最后的荣耀 <span class="text-sm bg-purple-500 text-white px-2 py-1 rounded ml-2">无间地狱版</span>
+    </h1>
+
+    <div id="start-screen" class="absolute inset-0 z-50 flex flex-col items-center justify-center rounded-xl border-4 border-indigo-500/30">
+        <h2 class="text-5xl font-bold mb-8 text-white drop-shadow-lg tracking-wider">选择模式</h2>
+        <div class="flex flex-col sm:flex-row gap-6 w-full max-w-md px-4 mb-8">
+            <button onclick="selectMode('pve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-6 rounded-xl font-bold text-xl transition transform hover:scale-105 shadow-xl flex flex-col items-center gap-3">
+                <i class="fas fa-robot text-4xl"></i>
+                <span>人机对战</span>
+                <span class="text-xs font-normal opacity-75">挑战 AI</span>
+            </button>
+            <button onclick="selectMode('pvp')" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-6 rounded-xl font-bold text-xl transition transform hover:scale-105 shadow-xl flex flex-col items-center gap-3">
+                <i class="fas fa-user-friends text-4xl"></i>
+                <span>双人对战</span>
+                <span class="text-xs font-normal opacity-75">同屏竞技</span>
+            </button>
+        </div>
+        <div id="difficulty-selector" class="hidden flex-col items-center gap-4 mb-8">
+            <h3 class="text-2xl font-bold text-white">选择 AI 难度</h3>
+            <div class="flex flex-wrap gap-4 justify-center">
+                <button onclick="selectDifficulty('easy')" class="difficulty-btn difficulty-easy">
+                    <i class="fas fa-smile mr-2"></i>简单
+                </button>
+                <button onclick="selectDifficulty('normal')" class="difficulty-btn difficulty-normal active">
+                    <i class="fas fa-meh mr-2"></i>普通
+                </button>
+                <button onclick="selectDifficulty('hard')" class="difficulty-btn difficulty-hard">
+                    <i class="fas fa-dragon mr-2"></i>地狱
+                </button>
+                <button onclick="selectDifficulty('infinite-hell')" class="difficulty-btn difficulty-infinite-hell">
+                    <i class="fas fa-skull-crossbones mr-2"></i>无间地狱
+                </button>
+                <button onclick="selectDifficulty('invincible')" class="difficulty-btn difficulty-invincible">
+                    <i class="fas fa-crown mr-2"></i>不败金身
+                </button>
+            </div>
+            <p class="text-xs text-yellow-300 mt-2">
+                <i class="fas fa-dragon mr-1"></i>地狱模式下 AI 几近无敌<br>
+                <i class="fas fa-skull-crossbones mr-1"></i>无间地狱模式：2个地狱AI前后包夹！<br>
+                <i class="fas fa-crown mr-1"></i>不败金身模式：AI会瞬移，100%命中率！计分制挑战！
+            </p>
+        </div>
+        <p class="text-gray-400 text-sm mt-4">
+            提示：简单和普通模式无法颠球，地狱、无间地狱、不败金身可以无限连击，你可以连续多次击球来调整方向！<br>
+            <span class="text-yellow-300"><i class="fas fa-star mr-1"></i>新功能：按 <kbd>J</kbd> 键后摆击球，可以打出强力扣杀！</span><br>
+            <span class="text-emerald-300"><i class="fas fa-star mr-1"></i>新增：按 <kbd>L</kbd> 键可不跳跃击球（P2为小键盘<kbd>2</kbd>）</span>
+        </p>
+    </div>
+
+    <div id="game-area" class="flex flex-col items-center transition-opacity duration-500 opacity-20 pointer-events-none">
+        <div class="score-board status-box p-4 rounded-xl mb-4 w-full flex justify-around text-center shadow-md border border-gray-600">
+            <div>
+                <span class="text-emerald-400 font-bold text-lg block mb-1"> <!-- 改为绿色 -->
+                    <i class="fas fa-user-ninja mr-2"></i>玩家 1 (P1)
+                </span>
+                <p class="text-5xl font-mono font-bold transition-all duration-300" id="score-p1">0</p>
+                <div class="text-xs text-gray-400 mt-2 bg-gray-800 px-3 py-1 rounded-full">
+                    <i class="fas fa-arrows-alt-h mr-1"></i>A/D <span class="mx-1">|</span>
+                    <i class="fas fa-arrow-up mr-1"></i>W（跳跃击球）<span class="mx-1">|</span>
+                    <i class="fas fa-fist-raised mr-1"></i>L（站立击球）<span class="mx-1">|</span>
+                    <i class="fas fa-bolt mr-1"></i>J（后摆扣杀）
+                </div>
+            </div>
+            <div class="hidden sm:flex flex-col items-center justify-center">
+                <span class="text-gray-300 font-bold text-lg mb-1">
+                    <i class="fas fa-trophy text-yellow-500 mr-2"></i>
+                    <span id="middle-label">胜利目标</span>
+                </span>
+                <p class="text-5xl font-mono text-yellow-400 font-bold" id="middle-value">5</p>
+            </div>
+            <div>
+                <span class="text-red-400 font-bold text-lg block mb-1" id="p2-label">
+                    <span id="p2-text">玩家 2 (P2)</span><i class="fas fa-user-astronaut ml-2"></i>
+                </span>
+                <p class="text-5xl font-mono font-bold transition-all duration-300" id="score-p2">0</p>
+                <div class="text-xs text-gray-400 mt-2 bg-gray-800 px-3 py-1 rounded-full" id="p2-controls-hint">
+                    <i class="fas fa-arrows-alt-h mr-1"></i>←/→ <span class="mx-1">|</span>
+                    <i class="fas fa-arrow-up mr-1"></i>↑（跳跃击球）<span class="mx-1">|</span>
+                    <i class="fas fa-fist-raised mr-1"></i>2（站立击球，小键盘）<span class="mx-1">|</span>
+                    <i class="fas fa-bolt mr-1"></i>1（后摆扣杀，小键盘）
+                </div>
+            </div>
+        </div>
+
+        <div class="flex gap-4 mb-4 w-full">
+            <div class="bg-gray-800 px-4 py-2 rounded-lg flex-1 text-center">
+                <span class="text-gray-400 mr-2"><i class="fas fa-cog"></i> 模式:</span>
+                <span id="mode-display" class="font-bold">未选择</span>
+            </div>
+            <div class="bg-gray-800 px-4 py-2 rounded-lg flex-1 text-center">
+                <span class="text-gray-400 mr-2"><i class="fas fa-brain"></i> 难度:</span>
+                <span id="difficulty-display" class="font-bold">-</span>
+            </div>
+            <div class="bg-gray-800 px-4 py-2 rounded-lg flex-1 text-center">
+                <span class="text-gray-400 mr-2"><i class="fas fa-pause-circle"></i> 状态:</span>
+                <span id="game-status" class="font-bold text-green-400">准备中</span>
+            </div>
+        </div>
+
+        <div class="relative w-full">
+            <canvas id="game-canvas" width="800" height="400" class="w-full h-auto max-h-[50vh] rounded-xl"></canvas>
+
+            <!-- 连击计数器 -->
+            <div id="combo-display" class="absolute top-4 right-4 bg-black/70 border-2 border-yellow-500 rounded-xl p-3 hidden">
+                <div class="text-center">
+                    <div class="text-xs text-gray-300 mb-1">连击次数</div>
+                    <div class="text-4xl font-bold text-yellow-400" id="combo-count">0</div>
+                    <div class="text-xs text-gray-300 mt-1">历史最高: <span id="best-combo">0</span></div>
+                </div>
+            </div>
+
+            <!-- 暂停弹窗 -->
+            <div id="pause-overlay" class="absolute inset-0 z-10 hidden flex-col items-center justify-center rounded-xl">
+                <div class="text-center p-8 bg-gray-800/90 rounded-2xl border-2 border-yellow-500">
+                    <i class="fas fa-pause text-6xl text-yellow-400 mb-4"></i>
+                    <h2 class="text-4xl font-bold text-white mb-2">游戏已暂停</h2>
+                    <p class="text-gray-300 mb-4">按 <kbd class="bg-gray-900 px-3 py-1 rounded-lg">P</kbd> 键继续游戏</p>
+                    <button onclick="togglePause()" class="bg-yellow-500 hover:bg-yellow-600 text-white px-6 py-3 rounded-full font-bold flex items-center mx-auto">
+                        <i class="fas fa-play mr-2"></i>继续游戏
+                    </button>
+                </div>
+            </div>
+
+            <!-- 结果弹窗（不败金身模式专用） -->
+            <div id="result-overlay" class="absolute inset-0 z-20 hidden flex-col items-center justify-center rounded-xl">
+                <div class="text-center p-12 bg-gradient-to-br from-gray-900 to-black rounded-3xl border-4 border-transparent animate-border-glow relative overflow-hidden">
+                    <!-- 背景装饰 -->
+                    <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent"></div>
+
+                    <!-- 结果内容 -->
+                    <div class="relative z-10">
+                        <i id="result-icon" class="fas fa-crown text-8xl mb-6 text-yellow-400"></i>
+                        <h2 id="result-title" class="text-7xl font-extrabold mb-6 tracking-wider win-text">挑战结束</h2>
+                        <div id="invincible-stats" class="hidden">
+                            <div class="text-3xl text-yellow-300 mb-4">
+                                最终连击: <span id="final-combo" class="text-4xl">0</span>
+                            </div>
+                            <div class="text-xl text-gray-300 mb-2">
+                                历史最高: <span id="final-best" class="text-2xl text-yellow-300">0</span>
+                            </div>
+                        </div>
+                        <p id="result-message" class="text-2xl text-gray-300 mb-8">再接再厉！</p>
+
+                        <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                            <button onclick="playAgain()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-4 rounded-full font-bold text-lg transition transform hover:scale-105 shadow-lg flex items-center">
+                                <i class="fas fa-redo mr-2"></i>再次挑战 <span class="text-sm ml-2">(空格)</span>
+                            </button>
+                            <button onclick="resetToMenu()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-4 rounded-full font-bold text-lg transition transform hover:scale-105 shadow-lg flex items-center">
+                                <i class="fas fa-home mr-2"></i>返回主菜单
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="message-box" class="mt-4 p-4 rounded-lg bg-gray-700 border border-gray-600 text-center font-semibold text-lg w-full shadow-lg">
+            <i class="fas fa-info-circle mr-2 text-indigo-400"></i> 请先选择游戏模式
+        </div>
+
+        <div class="flex gap-4 mt-6">
+            <button id="start-game-btn" class="btn-primary px-8 py-3 rounded-full text-lg shadow-xl flex items-center hidden">
+                <i class="fas fa-play-circle mr-2"></i>开始回合 <span class="text-sm ml-2">(空格)</span>
+            </button>
+            <button id="reset-btn" class="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-full hidden shadow-lg flex items-center transition duration-200 hover:scale-105">
+                <i class="fas fa-home mr-2"></i>返回主菜单
+            </button>
+            <button id="play-again-btn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-full hidden shadow-lg flex items-center transition duration-200 hover:scale-105">
+                <i class="fas fa-redo mr-2"></i>再来一局 <span class="text-sm ml-2">(空格)</span>
+            </button>
+            <button onclick="togglePause()" id="pause-btn" class="bg-yellow-600 hover:bg-yellow-700 text-white px-8 py-3 rounded-full hidden shadow-lg flex items-center transition duration-200 hover:scale-105">
+                <i class="fas fa-pause mr-2"></i>暂停
+            </button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const SoundManager = {
+        playTone: (freq, type, duration, vol = 0.1) => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        },
+        jump: () => SoundManager.playTone(150, 'triangle', 0.1, 0.05),
+        hit: () => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        },
+        smashHit: () => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.15);
+        },
+        wall: () => SoundManager.playTone(100, 'sine', 0.05, 0.05),
+        score: () => {
+            SoundManager.playTone(440, 'sine', 0.2, 0.1);
+            setTimeout(() => SoundManager.playTone(660, 'sine', 0.4, 0.1), 100);
+        },
+        combo: (count) => {
+            if (count >= 10) {
+                SoundManager.playTone(523.25, 'triangle', 0.2, 0.15);
+                setTimeout(() => SoundManager.playTone(659.25, 'triangle', 0.2, 0.15), 100);
+            } else if (count >= 5) {
+                SoundManager.playTone(440, 'sine', 0.2, 0.1);
+            } else {
+                SoundManager.playTone(330, 'sine', 0.1, 0.05);
+            }
+        },
+        comboBreak: () => {
+            SoundManager.playTone(220, 'triangle', 0.3, 0.1);
+            setTimeout(() => SoundManager.playTone(196, 'triangle', 0.5, 0.1), 200);
+        },
+        victoryFanfare: () => {
+            // 胜利号角
+            const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+            const durations = [0.3, 0.2, 0.3, 0.5, 0.8];
+            let delay = 0;
+
+            notes.forEach((freq, index) => {
+                setTimeout(() => {
+                    SoundManager.playTone(freq, 'triangle', durations[index], 0.15);
+                }, delay * 1000);
+                delay += durations[index];
+            });
+        },
+        win: () => SoundManager.playTone(880, 'triangle', 0.5, 0.2),
+        lose: () => {
+            SoundManager.playTone(220, 'sine', 0.5, 0.1);
+            setTimeout(() => SoundManager.playTone(196, 'sine', 0.7, 0.1), 300);
+        }
+    };
+
+    const CANVAS_WIDTH = 800;
+    const CANVAS_HEIGHT = 400;
+    const NET_HEIGHT = 100;
+    const PLAYER_HEIGHT = 50;
+    const PLAYER_WIDTH = 20;
+    const GROUND_Y = CANVAS_HEIGHT - 30;
+    const SHUTTLE_RADIUS = 6;
+    const P_SPEED = 5;
+    const JUMP_VELOCITY = 15;
+    const GRAVITY = 0.3;
+    const DRAG = 0.01;
+    const SERVE_POWER = 8;
+    const DOUBLE_HIT_COOLDOWN = 250;
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const messageBox = document.getElementById('message-box');
+    const resetBtn = document.getElementById('reset-btn');
+    const startGameBtn = document.getElementById('start-game-btn');
+    const playAgainBtn = document.getElementById('play-again-btn');
+    const scoreP1 = document.getElementById('score-p1');
+    const scoreP2 = document.getElementById('score-p2');
+    const startScreen = document.getElementById('start-screen');
+    const gameArea = document.getElementById('game-area');
+    const p2Label = document.getElementById('p2-label');
+    const p2ControlsHint = document.getElementById('p2-controls-hint');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const resultOverlay = document.getElementById('result-overlay');
+    const resultIcon = document.getElementById('result-icon');
+    const resultTitle = document.getElementById('result-title');
+    const resultMessage = document.getElementById('result-message');
+    const pauseBtn = document.getElementById('pause-btn');
+    const difficultySelector = document.getElementById('difficulty-selector');
+    const modeDisplay = document.getElementById('mode-display');
+    const difficultyDisplay = document.getElementById('difficulty-display');
+    const gameStatus = document.getElementById('game-status');
+    const comboDisplay = document.getElementById('combo-display');
+    const comboCount = document.getElementById('combo-count');
+    const bestCombo = document.getElementById('best-combo');
+    const finalCombo = document.getElementById('final-combo');
+    const finalBest = document.getElementById('final-best');
+    const invincibleStats = document.getElementById('invincible-stats');
+
+    // 新添加的DOM元素引用
+    const middleLabel = document.getElementById('middle-label');
+    const middleValue = document.getElementById('middle-value');
+    const p2Text = document.getElementById('p2-text');
+
+    let gameMode = 'pvp';
+    let aiDifficulty = 'normal';
+    let isPaused = false;
+    let scoreAnimationTimer = null;
+
+    // 不败金身模式专用变量
+    let playerCombo = 0;
+    let bestComboScore = 0;
+    let comboBonusElements = [];
+    let isInvincibleMode = false;
+
+    const initialPlayerState = {
+        x: 0,
+        y: GROUND_Y - PLAYER_HEIGHT,
+        vy: 0,
+        score: 0,
+        isJumping: false,
+        isHitting: false,
+        isBackhand: false,
+    };
+
+    const initialShuttleState = {
+        x: 0, y: 0, vx: 0, vy: 0, lastHit: null, lastHitTime: 0, state: 'ready'
+    };
+
+    let gameState = {
+        status: 'menu',
+        players: {
+            p1: { ...initialPlayerState },
+            p2: { ...initialPlayerState },
+            p3: null
+        },
+        shuttle: { ...initialShuttleState },
+        roundWinner: null
+    };
+
+    let gameLoopRequest = null;
+    // 修改输入状态，增加normalHit字段用于站立击球
+    let inputStateP1 = { dx: 0, jump: false, hit: false, backhand: false, normalHit: false };
+    let inputStateP2 = { dx: 0, jump: false, hit: false, backhand: false, normalHit: false };
+    let inputStateP3 = { dx: 0, jump: false, hit: false, backhand: false, normalHit: false };
+
+    let particles = [];
+    let confettiParticles = [];
+
+    // 背景元素
+    const backgroundElements = {
+        trees: [],
+        grass: [],
+        clouds: []
+    };
+
+    // 初始化背景元素
+    function initBackgroundElements() {
+        backgroundElements.trees = [];
+        for (let i = 0; i < 3; i++) {
+            backgroundElements.trees.push({
+                x: Math.random() * 50 + 10,
+                y: GROUND_Y + 5,
+                width: 12 + Math.random() * 8,
+                height: 50 + Math.random() * 30,
+                trunkColor: '#8B4513',
+                leavesColor: '#228B22',
+                depth: 0.3 + Math.random() * 0.2
+            });
+        }
+        for (let i = 0; i < 3; i++) {
+            backgroundElements.trees.push({
+                x: CANVAS_WIDTH - (Math.random() * 50 + 10),
+                y: GROUND_Y + 5,
+                width: 12 + Math.random() * 8,
+                height: 50 + Math.random() * 30,
+                trunkColor: '#8B4513',
+                leavesColor: '#228B22',
+                depth: 0.3 + Math.random() * 0.2
+            });
+        }
+
+        backgroundElements.grass = [];
+        for (let i = 0; i < 40; i++) {
+            backgroundElements.grass.push({
+                x: Math.random() * CANVAS_WIDTH,
+                y: GROUND_Y + Math.random() * 5,
+                height: 10 + Math.random() * 15,
+                width: 2 + Math.random() * 3,
+                color: `hsl(${120 + Math.random() * 20}, 70%, ${40 + Math.random() * 10}%)`
+            });
+        }
+
+        backgroundElements.clouds = [];
+        for (let i = 0; i < 5; i++) {
+            backgroundElements.clouds.push({
+                x: Math.random() * CANVAS_WIDTH,
+                y: Math.random() * 100 + 20,
+                width: 60 + Math.random() * 80,
+                height: 20 + Math.random() * 15,
+                speed: 0.1 + Math.random() * 0.2,
+                opacity: 0.7 + Math.random() * 0.3
+            });
+        }
+    }
+
+    // 绘制树木
+    function drawTree(tree) {
+        ctx.fillStyle = tree.trunkColor;
+        ctx.fillRect(tree.x - tree.width/2, tree.y - tree.height, tree.width, tree.height);
+
+        ctx.fillStyle = tree.leavesColor;
+        const leafRadius = tree.width * 2;
+        ctx.beginPath();
+        ctx.arc(tree.x, tree.y - tree.height - leafRadius/2, leafRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#32CD32';
+        ctx.beginPath();
+        ctx.arc(tree.x - leafRadius/3, tree.y - tree.height - leafRadius/2, leafRadius/2, 0, Math.PI * 2);
+        ctx.arc(tree.x + leafRadius/3, tree.y - tree.height - leafRadius/2, leafRadius/2, 0, Math.PI * 2);
+        ctx.arc(tree.x, tree.y - tree.height - leafRadius, leafRadius/2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 绘制草地
+    function drawGrass(grass) {
+        ctx.fillStyle = grass.color;
+        ctx.beginPath();
+        ctx.moveTo(grass.x, grass.y);
+        const curveHeight = grass.height * 0.7;
+        const curveOffset = grass.width * 0.5;
+        ctx.quadraticCurveTo(grass.x + curveOffset, grass.y - curveHeight, grass.x + grass.width, grass.y);
+        ctx.fill();
+    }
+
+    // 绘制云朵
+    function drawCloud(cloud) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${cloud.opacity})`;
+
+        const segments = 5;
+        for (let i = 0; i < segments; i++) {
+            const segmentX = cloud.x + (i - segments/2) * cloud.width/segments;
+            const segmentY = cloud.y + Math.sin(i) * 5;
+            const segmentRadius = cloud.height * (0.8 + Math.random() * 0.4);
+
+            ctx.beginPath();
+            ctx.arc(segmentX, segmentY, segmentRadius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        cloud.x += cloud.speed;
+        if (cloud.x > CANVAS_WIDTH + cloud.width) {
+            cloud.x = -cloud.width;
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color, velocity, life = 1.0) {
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.velocity = velocity;
+            this.life = life;
+            this.maxLife = life;
+            this.size = Math.random() * 4 + 2;
+            this.alpha = 1;
+        }
+
+        update() {
+            this.x += this.velocity.x;
+            this.y += this.velocity.y;
+            this.life -= 0.02;
+            this.alpha = this.life / this.maxLife;
+            this.size *= 0.98;
+        }
+
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = this.alpha;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // 庆祝彩带粒子
+    class ConfettiParticle {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.size = Math.random() * 10 + 5;
+            this.color = `hsl(${Math.random() * 360}, 100%, 60%)`;
+            this.speedX = Math.random() * 6 - 3;
+            this.speedY = Math.random() * 5 + 5;
+            this.rotation = Math.random() * 360;
+            this.rotationSpeed = Math.random() * 10 - 5;
+            this.gravity = 0.2;
+            this.life = 1.0;
+            this.shape = Math.random() > 0.5 ? 'circle' : 'rect';
+        }
+
+        update() {
+            this.x += this.speedX;
+            this.y += this.speedY;
+            this.speedY += this.gravity;
+            this.rotation += this.rotationSpeed;
+            this.life -= 0.01;
+        }
+
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = this.life;
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.rotation * Math.PI / 180);
+
+            if (this.shape === 'circle') {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+            }
+
+            ctx.restore();
+        }
+    }
+
+    // 连击奖励文字
+    class ComboBonus {
+        constructor(x, y, text) {
+            this.x = x;
+            this.y = y;
+            this.text = text;
+            this.life = 1.0;
+            this.velocityY = -1;
+        }
+
+        update() {
+            this.y += this.velocityY;
+            this.life -= 0.02;
+        }
+
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 20px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(this.text, this.x, this.y);
+            ctx.restore();
+        }
+    }
+
+    function createHitParticles(x, y, color, isBackhand = false) {
+        let particleCount = aiDifficulty === 'hard' ? 15 : aiDifficulty === 'normal' ? 10 : 5;
+        if (aiDifficulty === 'infinite-hell' || aiDifficulty === 'invincible') particleCount = 20;
+        if (isBackhand) particleCount *= 1.5;
+
+        for(let i = 0; i < particleCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * (isBackhand ? 5 : 3) + 1;
+            const velocity = {
+                x: Math.cos(angle) * speed,
+                y: Math.sin(angle) * speed
+            };
+            particles.push(new Particle(x, y, color, velocity, Math.random() * 0.5 + 0.5));
+        }
+    }
+
+    function createSmashParticles(x, y, color) {
+        for(let i = 0; i < 25; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 6 + 2;
+            const velocity = {
+                x: Math.cos(angle) * speed,
+                y: Math.sin(angle) * speed
+            };
+            particles.push(new Particle(x, y, color, velocity, Math.random() * 0.8 + 0.7));
+        }
+    }
+
+    function createScoreParticles(x, y, color) {
+        for(let i = 0; i < 20; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 4 + 2;
+            const velocity = {
+                x: Math.cos(angle) * speed,
+                y: Math.sin(angle) * speed
+            };
+            particles.push(new Particle(x, y, color, velocity, Math.random() * 1 + 0.5));
+        }
+    }
+
+    // 创建庆祝彩带
+    function createVictoryConfetti() {
+        const confettiCount = 100;
+        for(let i = 0; i < confettiCount; i++) {
+            const x = Math.random() * CANVAS_WIDTH;
+            const y = -50;
+            confettiParticles.push(new ConfettiParticle(x, y));
+        }
+    }
+
+    // 添加连击奖励文字
+    function addComboBonus(x, y, combo) {
+        let bonusText = "";
+        if (combo >= 50) bonusText = "传奇! +50";
+        else if (combo >= 30) bonusText = "无敌! +30";
+        else if (combo >= 20) bonusText = "大师! +20";
+        else if (combo >= 15) bonusText = "超神! +15";
+        else if (combo >= 10) bonusText = "完美! +10";
+        else if (combo >= 5) bonusText = "漂亮! +5";
+        else bonusText = "Nice! +1";
+
+        comboBonusElements.push(new ComboBonus(x, y, bonusText));
+    }
+
+    function updateParticles() {
+        for(let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            if(particles[i].life <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+
+        for(let i = confettiParticles.length - 1; i >= 0; i--) {
+            confettiParticles[i].update();
+            if(confettiParticles[i].life <= 0 || confettiParticles[i].y > CANVAS_HEIGHT + 50) {
+                confettiParticles.splice(i, 1);
+            }
+        }
+
+        for(let i = comboBonusElements.length - 1; i >= 0; i--) {
+            comboBonusElements[i].update();
+            if(comboBonusElements[i].life <= 0) {
+                comboBonusElements.splice(i, 1);
+            }
+        }
+    }
+
+    function renderParticles() {
+        particles.forEach(particle => particle.draw(ctx));
+        confettiParticles.forEach(confetti => confetti.draw(ctx));
+        comboBonusElements.forEach(bonus => bonus.draw(ctx));
+    }
+
+    // 更新连击显示
+    function updateComboDisplay() {
+        comboCount.textContent = playerCombo;
+        bestCombo.textContent = bestComboScore;
+
+        // 更新中间显示的连击数
+        if (isInvincibleMode) {
+            middleValue.textContent = playerCombo;
+        }
+
+        // 连击特效
+        if (playerCombo > 0) {
+            comboDisplay.classList.remove('hidden');
+            comboCount.classList.add('combo-pulse');
+            setTimeout(() => comboCount.classList.remove('combo-pulse'), 300);
+        }
+    }
+
+    window.selectMode = function(mode) {
+        gameMode = mode;
+        modeDisplay.textContent = mode === 'pve' ? '人机对战' : '双人对战';
+        if (mode === 'pve') {
+            difficultySelector.classList.remove('hidden');
+            difficultyDisplay.textContent = aiDifficulty === 'easy' ? '简单' :
+                aiDifficulty === 'normal' ? '普通' :
+                    aiDifficulty === 'hard' ? '地狱' :
+                        aiDifficulty === 'infinite-hell' ? '无间地狱' : '不败金身';
+        } else {
+            difficultySelector.classList.add('hidden');
+            difficultyDisplay.textContent = '-';
+            startGame();
+        }
+    };
+
+    window.selectDifficulty = function(difficulty) {
+        aiDifficulty = difficulty;
+        isInvincibleMode = (difficulty === 'invincible');
+        document.querySelectorAll('.difficulty-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        document.querySelector(`.difficulty-${difficulty}`).classList.add('active');
+        difficultyDisplay.textContent = difficulty === 'easy' ? '简单' :
+            difficulty === 'normal' ? '普通' :
+                difficulty === 'hard' ? '地狱' :
+                    difficulty === 'infinite-hell' ? '无间地狱' : '不败金身';
+        startGame();
+    };
+
+    function startGame() {
+        gameState.status = 'waiting';
+        startScreen.classList.add('hidden');
+        gameArea.classList.remove('opacity-20', 'pointer-events-none');
+        startGameBtn.classList.remove('hidden');
+        resetBtn.classList.remove('hidden');
+        pauseBtn.classList.remove('hidden');
+
+        // 重置连击
+        playerCombo = 0;
+        bestComboScore = localStorage.getItem('bestCombo') || 0;
+        updateComboDisplay();
+
+        // 根据模式更新中间显示
+        if (aiDifficulty === 'invincible') {
+            // 不败金身模式：显示连击
+            middleLabel.textContent = '当前连击';
+            middleValue.textContent = '0';
+            comboDisplay.classList.remove('hidden');
+        } else {
+            // 其他模式：显示胜利目标
+            middleLabel.textContent = '胜利目标';
+            middleValue.textContent = '5';
+            comboDisplay.classList.add('hidden');
+        }
+
+        // 初始化第三个玩家（如果是无间地狱模式）
+        if (aiDifficulty === 'infinite-hell' && !gameState.players.p3) {
+            gameState.players.p3 = { ...initialPlayerState };
+        } else if (aiDifficulty !== 'infinite-hell' && gameState.players.p3) {
+            gameState.players.p3 = null;
+        }
+
+        if (gameMode === 'pve') {
+            if (aiDifficulty === 'infinite-hell') {
+                p2Text.textContent = '无间地狱 AI x2';
+                p2Label.classList.replace('text-red-400', 'text-purple-400');
+                p2ControlsHint.innerHTML = `<i class="fas fa-microchip mr-1"></i>前后包夹无死角`;
+            } else if (aiDifficulty === 'invincible') {
+                p2Text.textContent = '不败金身 AI';
+                p2Label.classList.replace('text-red-400', 'text-yellow-400');
+                p2ControlsHint.innerHTML = `<i class="fas fa-bolt mr-1"></i>100%命中率，计分挑战`;
+            } else {
+                p2Text.textContent = '电脑 AI (P2)';
+                p2Label.classList.replace('text-red-400', 'text-red-400');
+                p2ControlsHint.innerHTML = `<i class="fas fa-microchip mr-1"></i>${aiDifficulty === 'easy' ? '简单' : aiDifficulty === 'normal' ? '普通' : '地狱'}`;
+            }
+            document.documentElement.style.setProperty('--player2-color', '#ef4444');
+        } else {
+            p2Text.textContent = '玩家 2 (P2)';
+            p2Label.classList.replace('text-purple-400', 'text-red-400');
+            p2Label.classList.replace('text-yellow-400', 'text-red-400');
+            p2ControlsHint.innerHTML = '<i class="fas fa-arrows-alt-h mr-1"></i>←/→ <span class="mx-1">|</span> <i class="fas fa-arrow-up mr-1"></i>↑（跳跃击球）<span class="mx-1">|</span> <i class="fas fa-fist-raised mr-1"></i>2（站立击球，小键盘）<span class="mx-1">|</span> <i class="fas fa-bolt mr-1"></i>1（后摆扣杀，小键盘）';
+            document.documentElement.style.setProperty('--player2-color', '#ef4444');
+        }
+
+        resetGameData();
+        initBackgroundElements();
+        render();
+        if (isInvincibleMode) {
+            messageBox.innerHTML = '<i class="fas fa-crown mr-2 text-yellow-400"></i>挑战模式：接住AI的球增加连击！球落地即结束';
+            startGameBtn.innerHTML = '<i class="fas fa-play-circle mr-2"></i>开始挑战 <span class="text-sm ml-2">(空格)</span>';
+        } else {
+            messageBox.innerHTML = '<i class="fas fa-info-circle mr-2"></i>点击"开始回合"发球 <span class="text-sm text-yellow-300">(空格)</span>';
+            startGameBtn.innerHTML = '<i class="fas fa-play-circle mr-2"></i>开始回合 <span class="text-sm ml-2">(空格)</span>';
+        }
+        gameStatus.textContent = '准备中';
+        gameStatus.className = 'font-bold text-green-400';
+        start();
+    }
+
+    function resetToMenu() {
+        if (gameLoopRequest) {
+            cancelAnimationFrame(gameLoopRequest);
+            gameLoopRequest = null;
+        }
+        gameState.status = 'menu';
+        isPaused = false;
+        particles = [];
+        confettiParticles = [];
+        comboBonusElements = [];
+        resultOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+        gameArea.classList.add('opacity-20', 'pointer-events-none');
+        startGameBtn.classList.add('hidden');
+        resetBtn.classList.add('hidden');
+        playAgainBtn.classList.add('hidden');
+        pauseBtn.classList.add('hidden');
+        comboDisplay.classList.add('hidden');
+        gameStatus.textContent = '准备中';
+        gameStatus.className = 'font-bold text-green-400';
+    }
+
+    function resetGameData() {
+        // 重置玩家分数
+        gameState.players.p1.score = 0;
+        gameState.players.p2.score = 0;
+        if (gameState.players.p3) {
+            gameState.players.p3.score = 0;
+        }
+        scoreP1.textContent = 0;
+        scoreP2.textContent = 0;
+
+        // 重置玩家位置和状态
+        gameState.players.p1.x = CANVAS_WIDTH * 0.2;
+        gameState.players.p1.y = GROUND_Y - PLAYER_HEIGHT;
+        gameState.players.p1.vy = 0;
+        gameState.players.p1.isJumping = false;
+        gameState.players.p1.isHitting = false;
+        gameState.players.p1.isBackhand = false;
+
+        // 重置AI位置
+        if (aiDifficulty === 'infinite-hell') {
+            // 无间地狱模式：两个AI位置 - 一个在前场，一个在后场
+            gameState.players.p2.x = CANVAS_WIDTH * 0.55;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+
+            gameState.players.p3.x = CANVAS_WIDTH * 0.85 - PLAYER_WIDTH;
+            gameState.players.p3.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p3.vy = 0;
+            gameState.players.p3.isJumping = false;
+            gameState.players.p3.isHitting = false;
+            gameState.players.p3.isBackhand = false;
+        } else if (aiDifficulty === 'invincible') {
+            // 不败金身模式：AI初始位置
+            gameState.players.p2.x = CANVAS_WIDTH * 0.7 - PLAYER_WIDTH;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+        } else {
+            // 普通AI位置
+            gameState.players.p2.x = CANVAS_WIDTH * 0.8 - PLAYER_WIDTH;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+        }
+
+        // 重置输入状态
+        inputStateP1.dx = 0;
+        inputStateP1.jump = false;
+        inputStateP1.hit = false;
+        inputStateP1.backhand = false;
+        inputStateP1.normalHit = false;
+
+        inputStateP2.dx = 0;
+        inputStateP2.jump = false;
+        inputStateP2.hit = false;
+        inputStateP2.backhand = false;
+        inputStateP2.normalHit = false;
+
+        inputStateP3.dx = 0;
+        inputStateP3.jump = false;
+        inputStateP3.hit = false;
+        inputStateP3.backhand = false;
+        inputStateP3.normalHit = false;
+
+        // 重置羽毛球 - 确保球的状态正确重置
+        if (aiDifficulty === 'invincible') {
+            // 不败金身模式由AI先发球
+            gameState.shuttle.lastHit = 'p2';
+        } else {
+            // 其他模式默认由P1发球
+            gameState.shuttle.lastHit = 'p1';
+        }
+        gameState.shuttle.state = 'ready';
+        gameState.shuttle.vx = 0;
+        gameState.shuttle.vy = 0;
+        gameState.shuttle.lastHitTime = 0;
+        gameState.shuttle.x = 0;
+        gameState.shuttle.y = 0;
+
+        // 重置游戏状态为等待开始
+        gameState.status = 'waiting';
+        gameState.roundWinner = null;
+    }
+
+    function setRoundState() {
+        // 确保玩家位置正确
+        gameState.players.p1.x = CANVAS_WIDTH * 0.2;
+        gameState.players.p1.y = GROUND_Y - PLAYER_HEIGHT;
+        gameState.players.p1.vy = 0;
+        gameState.players.p1.isJumping = false;
+        gameState.players.p1.isHitting = false;
+        gameState.players.p1.isBackhand = false;
+
+        if (aiDifficulty === 'infinite-hell') {
+            gameState.players.p2.x = CANVAS_WIDTH * 0.55;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+
+            gameState.players.p3.x = CANVAS_WIDTH * 0.85 - PLAYER_WIDTH;
+            gameState.players.p3.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p3.vy = 0;
+            gameState.players.p3.isJumping = false;
+            gameState.players.p3.isHitting = false;
+            gameState.players.p3.isBackhand = false;
+        } else if (aiDifficulty === 'invincible') {
+            gameState.players.p2.x = CANVAS_WIDTH * 0.7 - PLAYER_WIDTH;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+        } else {
+            gameState.players.p2.x = CANVAS_WIDTH * 0.8 - PLAYER_WIDTH;
+            gameState.players.p2.y = GROUND_Y - PLAYER_HEIGHT;
+            gameState.players.p2.vy = 0;
+            gameState.players.p2.isJumping = false;
+            gameState.players.p2.isHitting = false;
+            gameState.players.p2.isBackhand = false;
+        }
+
+        // 重置羽毛球状态
+        gameState.shuttle.state = 'ready';
+        gameState.shuttle.vx = 0;
+        gameState.shuttle.vy = 0;
+        gameState.roundWinner = null;
+
+        // 确保羽毛球正确跟随发球者
+        const serverPlayer = gameState.players[gameState.shuttle.lastHit];
+        if (serverPlayer) {
+            gameState.shuttle.x = serverPlayer.x + PLAYER_WIDTH / 2;
+            gameState.shuttle.y = serverPlayer.y - 10;
+        }
+    }
+
+    function startRound() {
+        // 修复：确保状态正确切换
+        if (gameState.status === 'waiting') {
+            gameState.status = 'playing';
+            startGameBtn.classList.add('hidden');
+            messageBox.innerHTML = '<i class="fas fa-running mr-2"></i>比赛进行中！';
+            gameStatus.textContent = '游戏中';
+            gameStatus.className = 'font-bold text-green-400';
+
+            // 确保球的位置正确
+            const serverPlayer = gameState.players[gameState.shuttle.lastHit];
+            if (serverPlayer) {
+                gameState.shuttle.x = serverPlayer.x + PLAYER_WIDTH / 2;
+                gameState.shuttle.y = serverPlayer.y - 10;
+            }
+
+            // 修复：立即更新一次游戏逻辑，避免卡顿
+            updateGameOnce();
+        }
+    }
+
+    // 修复：添加单次更新函数
+    function updateGameOnce() {
+        if (gameMode === 'pve') {
+            updateAI();
+        }
+        updatePlayer('p1', inputStateP1);
+        updatePlayer('p2', inputStateP2);
+        if (aiDifficulty === 'infinite-hell' && gameState.players.p3) {
+            updatePlayer('p3', inputStateP3);
+        }
+        updateShuttle();
+        updateParticles();
+        render();
+    }
+
+    function updatePlayer(playerId, inputState) {
+        const player = gameState.players[playerId];
+        if (!player) return;
+
+        if (player.isJumping) {
+            player.vy += GRAVITY * 2;
+            player.y += player.vy;
+            if (player.y >= GROUND_Y - PLAYER_HEIGHT) {
+                player.y = GROUND_Y - PLAYER_HEIGHT;
+                player.vy = 0;
+                player.isJumping = false;
+                SoundManager.wall();
+            }
+        }
+        player.x += inputState.dx * P_SPEED;
+
+        // 修改：normalHit不触发跳跃
+        if (inputState.jump && !player.isJumping) {
+            player.isJumping = true;
+            player.vy = -JUMP_VELOCITY;
+            SoundManager.jump();
+        }
+
+        // 限制移动范围
+        if (playerId === 'p1') {
+            player.x = Math.max(0, Math.min(CANVAS_WIDTH / 2 - PLAYER_WIDTH, player.x));
+        } else if (playerId === 'p2' || playerId === 'p3') {
+            const netX = CANVAS_WIDTH / 2;
+            player.x = Math.max(netX, Math.min(CANVAS_WIDTH - PLAYER_WIDTH, player.x));
+        }
+
+        // 修改：站立击球或跳跃击球都触发击球状态
+        player.isHitting = inputState.hit || inputState.backhand || inputState.normalHit;
+        player.isBackhand = inputState.backhand;
+    }
+
+    // 精确模拟球的轨迹
+    function simulateShuttleTrajectory(startX, startY, startVx, startVy, steps = 200) {
+        let positions = [];
+        let x = startX;
+        let y = startY;
+        let vx = startVx;
+        let vy = startVy;
+        const netX = CANVAS_WIDTH / 2;
+
+        for (let i = 0; i < steps; i++) {
+            x += vx;
+            y += vy;
+            vy += GRAVITY * 0.5;
+            vx *= (1 - DRAG);
+            vy *= (1 - DRAG * 0.1);
+
+            // 边界碰撞
+            if (x - SHUTTLE_RADIUS < 0 || x + SHUTTLE_RADIUS > CANVAS_WIDTH) {
+                vx *= -0.8;
+                x = Math.max(SHUTTLE_RADIUS, Math.min(CANVAS_WIDTH - SHUTTLE_RADIUS, x));
+            }
+
+            // 顶部碰撞
+            if (y - SHUTTLE_RADIUS < 0) {
+                vy *= -0.8;
+                y = SHUTTLE_RADIUS;
+            }
+
+            // 球网碰撞
+            if (x > netX - SHUTTLE_RADIUS && x < netX + SHUTTLE_RADIUS &&
+                y > GROUND_Y - NET_HEIGHT && y < GROUND_Y) {
+                vx *= -0.7;
+                if (y > GROUND_Y - NET_HEIGHT && vy > 0) {
+                    vy *= -0.5;
+                }
+                if (x < netX) {
+                    x = netX - SHUTTLE_RADIUS;
+                } else {
+                    x = netX + SHUTTLE_RADIUS;
+                }
+            }
+
+            positions.push({x, y, vx, vy});
+
+            // 如果球落地，停止模拟
+            if (y + SHUTTLE_RADIUS >= GROUND_Y) {
+                break;
+            }
+        }
+
+        return positions;
+    }
+
+    // 找到最佳拦截点
+    function findBestInterceptPoint(positions, playerId, isFrontAI = true) {
+        const netX = CANVAS_WIDTH / 2;
+        const minX = netX + 10;
+        const maxX = CANVAS_WIDTH - PLAYER_WIDTH - 10;
+
+        let bestPoint = null;
+        let bestScore = -Infinity;
+
+        // 检查轨迹中的每个点
+        for (let i = 0; i < positions.length; i++) {
+            const point = positions[i];
+
+            // 确保球在AI半场
+            if (point.x < minX || point.x > maxX) continue;
+
+            // 计算击球难度分数
+            let score = 0;
+
+            // 高度因素：地面球最容易接，中等高度球次之，高空球最难
+            const groundY = GROUND_Y - PLAYER_HEIGHT;
+            const heightDiff = Math.abs(point.y - groundY);
+            if (heightDiff < 20) {
+                score += 50; // 地面球最容易
+            } else if (heightDiff < 60) {
+                score += 30; // 中等高度
+            } else if (heightDiff < 100) {
+                score += 10; // 高空球
+            }
+
+            // 水平位置因素：靠近中心的位置更好
+            const centerX = (minX + maxX) / 2;
+            const xDistFromCenter = Math.abs(point.x - centerX);
+            score += Math.max(0, 30 - xDistFromCenter / 2);
+
+            // 速度因素：较慢的球更容易接
+            const speed = Math.sqrt(point.vx * point.vx + point.vy * point.vy);
+            score += Math.max(0, 20 - speed);
+
+            // 时间因素：较早能接到的球更好
+            score += Math.max(0, 30 - i / 5);
+
+            // 如果是前场AI，优先拦截前场球
+            if (isFrontAI && point.x < CANVAS_WIDTH * 0.7) {
+                score += 15;
+            }
+            // 如果是后场AI，优先拦截后场球
+            else if (!isFrontAI && point.x > CANVAS_WIDTH * 0.7) {
+                score += 15;
+            }
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestPoint = {
+                    x: point.x,
+                    y: point.y,
+                    vx: point.vx,
+                    vy: point.vy,
+                    timeStep: i,
+                    score: score
+                };
+            }
+        }
+
+        return bestPoint;
+    }
+
+    // 确保击球有足够的角度（避免垂直运动）
+    function ensureMinimumAngle(vx, vy, playerId) {
+        const netX = CANVAS_WIDTH / 2;
+
+        // 计算当前角度（相对于水平线）
+        const angle = Math.atan2(Math.abs(vy), Math.abs(vx));
+        const minAngle = Math.PI / 6; // 30度最小角度
+
+        // 如果角度太小（接近垂直），调整角度
+        if (angle < minAngle) {
+            // 增加水平速度，减少垂直速度
+            const speed = Math.sqrt(vx * vx + vy * vy);
+            const newVx = speed * Math.cos(minAngle) * Math.sign(vx);
+            const newVy = speed * Math.sin(minAngle) * Math.sign(vy);
+            return { vx: newVx, vy: newVy };
+        }
+
+        // 确保球打过网（有足够水平速度）
+        const minHorizontalSpeed = 3;
+        if (Math.abs(vx) < minHorizontalSpeed) {
+            const speed = Math.sqrt(vx * vx + vy * vy);
+            const direction = playerId === 'p1' ? 1 : -1; // 玩家1向右，AI向左
+            const newVx = Math.max(minHorizontalSpeed, speed * 0.3) * direction;
+            const newVy = -Math.sqrt(Math.max(0, speed * speed - newVx * newVx)) * 0.8;
+            return { vx: newVx, vy: newVy };
+        }
+
+        return { vx, vy };
+    }
+
+    // 不败金身模式的AI逻辑 - 地面瞬移，100%命中率
+    function updateInvincibleAI(playerId, inputState) {
+        const player = gameState.players[playerId];
+        const shuttle = gameState.shuttle;
+        const input = inputState;
+        input.dx = 0;
+        input.hit = false;
+        input.backhand = false;
+        input.jump = false;
+        input.normalHit = false;
+        const netX = CANVAS_WIDTH / 2;
+        const currentTime = Date.now();
+
+        // 1. 发球逻辑
+        if (shuttle.state === 'ready' && shuttle.lastHit === playerId) {
+            // AI立即发球
+            input.hit = true;
+            input.jump = true; // 跳发增加威力
+            return;
+        }
+
+        // 2. 精确轨迹预测和最佳拦截点计算
+        if (shuttle.state === 'flying' && shuttle.x > netX - 100) {
+            // 模拟球的完整轨迹
+            const trajectory = simulateShuttleTrajectory(
+                shuttle.x, shuttle.y,
+                shuttle.vx, shuttle.vy,
+                150
+            );
+
+            // 找到最佳拦截点
+            const bestIntercept = findBestInterceptPoint(trajectory, playerId);
+
+            if (bestIntercept) {
+                const aiCenter = player.x + PLAYER_WIDTH / 2;
+                const aiBottom = player.y + PLAYER_HEIGHT;
+
+                // 检查是否已经接近最佳拦截点
+                const distX = Math.abs(bestIntercept.x - aiCenter);
+                const distY = Math.abs(bestIntercept.y - player.y);
+
+                // 如果需要瞬移
+                if (distX > 30 || distY > 40) {
+                    // 瞬移到最佳拦截点（无特效）
+                    player.x = bestIntercept.x - PLAYER_WIDTH / 2;
+
+                    // 根据拦截点高度决定AI位置
+                    if (bestIntercept.y < GROUND_Y - PLAYER_HEIGHT - 20) {
+                        // 高空球，需要跳起接球
+                        player.y = bestIntercept.y - PLAYER_HEIGHT / 2;
+                        if (!player.isJumping) {
+                            input.jump = true;
+                        }
+                        // 在空中击球
+                        if (player.isJumping && Math.abs(bestIntercept.y - player.y) < 40) {
+                            input.hit = true;
+                        }
+                    } else {
+                        // 地面或低空球
+                        player.y = GROUND_Y - PLAYER_HEIGHT;
+
+                        // 检查是否应该击球
+                        const timeToIntercept = bestIntercept.timeStep;
+                        const shouldHit = timeToIntercept < 30 && distX < 40 && distY < 50;
+
+                        if (shouldHit) {
+                            // 根据球的速度和高度决定击球方式
+                            const ballSpeed = Math.sqrt(bestIntercept.vx * bestIntercept.vx + bestIntercept.vy * bestIntercept.vy);
+                            const ballHeight = bestIntercept.y - player.y;
+
+                            if (ballHeight < -20) {
+                                // 高球，跳起扣杀
+                                if (!player.isJumping) {
+                                    input.jump = true;
+                                } else if (player.vy <= 0) {
+                                    input.hit = true;
+                                    if (Math.random() < 0.3) {
+                                        input.backhand = true;
+                                    }
+                                }
+                            } else if (ballSpeed > 10 && ballHeight > -10 && ballHeight < 30) {
+                                // 快速球，使用后摆击球
+                                input.hit = true;
+                                input.backhand = true;
+                            } else {
+                                // 普通击球
+                                input.hit = true;
+                            }
+                        }
+                    }
+
+                    // 限制在AI半场
+                    player.x = Math.max(netX + PLAYER_WIDTH, Math.min(CANVAS_WIDTH - PLAYER_WIDTH, player.x));
+                } else {
+                    // 已经在合适位置，直接击球
+                    const timeToIntercept = bestIntercept.timeStep;
+                    if (timeToIntercept < 20) {
+                        const ballHeight = bestIntercept.y - player.y;
+
+                        if (ballHeight < -20 && !player.isJumping) {
+                            input.jump = true;
+                        } else if (Math.abs(ballHeight) < 50) {
+                            input.hit = true;
+                            // 30%概率使用后摆击球
+                            if (Math.random() < 0.3) {
+                                input.backhand = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 备用逻辑：如果球在附近但没被预测到
+        if (shuttle.x > netX - 20 && !input.hit && !input.jump) {
+            const aiCenter = player.x + PLAYER_WIDTH / 2;
+            const dx = Math.abs(shuttle.x - aiCenter);
+            const dy = shuttle.y - player.y;
+
+            // 如果球在可击打范围内
+            if (dx < 60 && dy < 80 && dy > -40) {
+                // 根据球的高度决定击球方式
+                if (dy < -15) {
+                    // 高球，需要跳起来打
+                    if (!player.isJumping) {
+                        input.jump = true;
+                    } else if (player.vy <= 0) {
+                        // 在跳起过程中击球
+                        input.hit = true;
+                    }
+                } else {
+                    // 正常高度的球直接打
+                    input.hit = true;
+                }
+            }
+        }
+    }
+
+    // 地狱模式的AI逻辑（用于无间地狱模式的两个AI）
+    function updateHellAI(playerId, inputState, isFrontAI = true) {
+        const player = gameState.players[playerId];
+        const shuttle = gameState.shuttle;
+        const input = inputState;
+        input.dx = 0;
+        input.hit = false;
+        input.backhand = false;
+        input.jump = false;
+        input.normalHit = false;
+        const aiCenter = player.x + PLAYER_WIDTH / 2;
+        const netX = CANVAS_WIDTH / 2;
+
+        // 修复：只有游戏进行中时AI才活动
+        if (gameState.status !== 'playing') return;
+
+        if (shuttle.state === 'ready' && shuttle.lastHit === playerId) {
+            if (Math.random() < 0.08) {
+                input.hit = true;
+                if (Math.random() < 0.9) input.jump = true;
+            }
+            return;
+        }
+
+        let simX = shuttle.x;
+        let simY = shuttle.y;
+        let simVx = shuttle.vx;
+        let simVy = shuttle.vy;
+
+        let defaultPosition = isFrontAI ? 0.6 : 0.8;
+        let bestTargetX = CANVAS_WIDTH * defaultPosition;
+        let interceptFound = false;
+
+        if (shuttle.state === 'flying' && (simVx > 0 || simX > netX)) {
+            for(let i = 0; i < 60; i++) {
+                simX += simVx;
+                simY += simVy;
+                simVy += GRAVITY * 0.5;
+                simVx *= (1 - DRAG);
+                simVy *= (1 - DRAG * 0.1);
+
+                if (simX > netX && simX < CANVAS_WIDTH) {
+                    if (isFrontAI) {
+                        if (simY < player.y && simY > -100 && simX < CANVAS_WIDTH * 0.7) {
+                            bestTargetX = simX;
+                            interceptFound = true;
+                            break;
+                        }
+                        if (simY >= player.y && simY < GROUND_Y - 10 && !interceptFound && simX < CANVAS_WIDTH * 0.65) {
+                            bestTargetX = simX;
+                            interceptFound = true;
+                        }
+                    } else {
+                        if (simY < player.y && simY > -150 && simX > CANVAS_WIDTH * 0.65) {
+                            bestTargetX = simX;
+                            interceptFound = true;
+                            break;
+                        }
+                        if (simY >= player.y && simY < GROUND_Y - 10 && !interceptFound && simX > CANVAS_WIDTH * 0.7) {
+                            bestTargetX = simX;
+                            interceptFound = true;
+                        }
+                    }
+                }
+                if (simY >= GROUND_Y) break;
+            }
+            if (isFrontAI) {
+                bestTargetX = Math.max(netX + 20, Math.min(CANVAS_WIDTH * 0.7, bestTargetX));
+            } else {
+                bestTargetX = Math.max(CANVAS_WIDTH * 0.65, Math.min(CANVAS_WIDTH - 20, bestTargetX));
+            }
+        }
+
+        let targetX = interceptFound ? bestTargetX : CANVAS_WIDTH * defaultPosition;
+
+        let dist = targetX - aiCenter;
+        if (Math.abs(dist) > 10) {
+            input.dx = dist > 0 ? 1 : -1;
+        }
+
+        let dx = Math.abs(shuttle.x - aiCenter);
+        let dy = shuttle.y - player.y;
+
+        if (shuttle.x > netX - 20) {
+            const otherAI = playerId === 'p2' ? gameState.players.p3 : gameState.players.p2;
+            const otherAICenter = otherAI ? otherAI.x + PLAYER_WIDTH / 2 : 0;
+
+            if (otherAI) {
+                const otherDist = Math.abs(shuttle.x - otherAICenter);
+                if (otherDist < dx && otherDist < 40) {
+                    return;
+                }
+            }
+
+            const useBackhand = Math.random() < 0.3 && dy < -50 && dx < 30;
+
+            if (dy < -20 && dy > -160 && dx < 40) {
+                if (!player.isJumping) input.jump = true;
+                if (player.isJumping) {
+                    if (useBackhand) {
+                        input.backhand = true;
+                    } else {
+                        input.hit = true;
+                    }
+                }
+            }
+            else if (dy >= -20 && dy < PLAYER_HEIGHT + 20 && dx < 50) {
+                if (useBackhand) {
+                    input.backhand = true;
+                } else {
+                    input.hit = true;
+                }
+            }
+
+            if (dx < 40 && Math.abs(dy) < 60) {
+                input.hit = true;
+            }
+        }
+    }
+
+    function updateAI() {
+        // 修复：只有游戏进行中时AI才活动
+        if (gameState.status !== 'playing') return;
+
+        if (aiDifficulty === 'invincible') {
+            // 不败金身模式：100%命中率（无瞬移特效）
+            updateInvincibleAI('p2', inputStateP2);
+            return;
+        }
+
+        if (aiDifficulty === 'infinite-hell') {
+            updateHellAI('p2', inputStateP2, true);
+            updateHellAI('p3', inputStateP3, false);
+            return;
+        }
+
+        // 简单/普通/地狱模式（保持原样）
+        const p2 = gameState.players.p2;
+        const shuttle = gameState.shuttle;
+        const input = inputStateP2;
+        input.dx = 0;
+        input.hit = false;
+        input.backhand = false;
+        input.jump = false;
+        input.normalHit = false;
+        const aiCenter = p2.x + PLAYER_WIDTH / 2;
+        const netX = CANVAS_WIDTH / 2;
+
+        if (aiDifficulty !== 'hard') {
+            let mistakeRate = aiDifficulty === 'easy' ? 0.5 : 0.2;
+            let reactionRange = aiDifficulty === 'easy' ? 30 : 40;
+
+            if (shuttle.state === 'ready' && shuttle.lastHit === 'p2') {
+                let serveProbability = 0.02;
+                if (Math.random() < serveProbability) {
+                    input.hit = true;
+                    if (Math.random() < 0.5) input.jump = true;
+                }
+                return;
+            }
+
+            let targetX = CANVAS_WIDTH * 0.75;
+            if (shuttle.state === 'flying') {
+                if (shuttle.x > netX || shuttle.vx > 0) {
+                    let prediction = shuttle.x;
+                    let predictFactor = aiDifficulty === 'normal' ? 10 : 5;
+                    prediction = shuttle.x + shuttle.vx * predictFactor;
+                    const minX = aiDifficulty === 'easy' ? netX + 10 : netX + 5;
+                    const maxX = aiDifficulty === 'easy' ? CANVAS_WIDTH - 30 : CANVAS_WIDTH - 15;
+                    targetX = Math.min(maxX, Math.max(minX, prediction));
+                }
+            }
+
+            let deadzone = 15;
+            if (aiCenter < targetX - deadzone) {
+                input.dx = 1;
+            } else if (aiCenter > targetX + deadzone) {
+                input.dx = -1;
+            }
+
+            const distToShuttle = Math.abs(shuttle.x - aiCenter);
+            if (shuttle.state === 'flying' && shuttle.x > netX && distToShuttle < reactionRange) {
+                if (Math.random() > mistakeRate) {
+                    if (shuttle.y > p2.y - 20 && shuttle.y < p2.y + PLAYER_HEIGHT) {
+                        input.hit = true;
+                    } else if (shuttle.y < p2.y - 30 && shuttle.y > p2.y - 150) {
+                        if (Math.random() < 0.5 && !p2.isJumping) input.jump = true;
+                        if (p2.isJumping && p2.vy > -5) input.hit = true;
+                    }
+                }
+            }
+            return;
+        }
+
+        // 地狱模式（原样）
+        if (shuttle.state === 'ready' && shuttle.lastHit === 'p2') {
+            if (Math.random() < 0.08) {
+                input.hit = true;
+                if (Math.random() < 0.9) input.jump = true;
+            }
+            return;
+        }
+
+        let simX = shuttle.x;
+        let simY = shuttle.y;
+        let simVx = shuttle.vx;
+        let simVy = shuttle.vy;
+        let bestTargetX = CANVAS_WIDTH * 0.8;
+        let interceptFound = false;
+
+        if (shuttle.state === 'flying' && (simVx > 0 || simX > netX)) {
+            for(let i = 0; i < 60; i++) {
+                simX += simVx;
+                simY += simVy;
+                simVy += GRAVITY * 0.5;
+                simVx *= (1 - DRAG);
+                simVy *= (1 - DRAG * 0.1);
+
+                if (simX > netX && simX < CANVAS_WIDTH) {
+                    if (simY < p2.y && simY > -150) {
+                        bestTargetX = simX;
+                        interceptFound = true;
+                        break;
+                    }
+                    if (simY >= p2.y && simY < GROUND_Y - 10 && !interceptFound) {
+                        bestTargetX = simX;
+                        interceptFound = true;
+                    }
+                }
+                if (simY >= GROUND_Y) break;
+            }
+            bestTargetX = Math.max(netX + 20, Math.min(CANVAS_WIDTH - 20, bestTargetX));
+        }
+
+        let targetX = interceptFound ? bestTargetX : CANVAS_WIDTH * 0.75;
+
+        let dist = targetX - aiCenter;
+        if (Math.abs(dist) > 8) {
+            input.dx = dist > 0 ? 1 : -1;
+        }
+
+        let dx = Math.abs(shuttle.x - aiCenter);
+        let dy = shuttle.y - p2.y;
+
+        if (shuttle.x > netX - 20) {
+            const useBackhand = Math.random() < 0.3 && dy < -50 && dx < 30;
+
+            if (dy < -20 && dy > -160 && dx < 40) {
+                if (!p2.isJumping) input.jump = true;
+                if (p2.isJumping) {
+                    if (useBackhand) {
+                        input.backhand = true;
+                    } else {
+                        input.hit = true;
+                    }
+                }
+            }
+            else if (dy >= -20 && dy < PLAYER_HEIGHT + 20 && dx < 50) {
+                if (useBackhand) {
+                    input.backhand = true;
+                } else {
+                    input.hit = true;
+                }
+            }
+
+            if (aiDifficulty === 'hard' && dx < 40 && Math.abs(dy) < 60) {
+                input.hit = true;
+            }
+        }
+    }
+
+    function updateShuttle() {
+        const shuttle = gameState.shuttle;
+        const netX = CANVAS_WIDTH / 2;
+        const netTop = GROUND_Y - NET_HEIGHT;
+        const currentTime = Date.now();
+
+        // 修复：只有游戏进行中时才更新球
+        if (gameState.status !== 'playing') return;
+
+        // 检查所有玩家的击球
+        const playersToCheck = aiDifficulty === 'infinite-hell' ? ['p1', 'p2', 'p3'] : ['p1', 'p2'];
+
+        for (const playerId of playersToCheck) {
+            const player = gameState.players[playerId];
+            if (!player) continue;
+
+            let inputState;
+            if (playerId === 'p1') inputState = inputStateP1;
+            else if (playerId === 'p2') inputState = inputStateP2;
+            else inputState = inputStateP3;
+
+            // 修改：站立击球、跳跃击球、后摆击球都触发击球逻辑
+            const isBackhand = playerId === 'p1' ? inputState.backhand : inputState.backhand;
+            const isHit = inputState.hit || inputState.backhand || inputState.normalHit;
+
+            if (isHit) {
+                let hitRangeX;
+                if (playerId === 'p1') {
+                    if (isBackhand) {
+                        hitRangeX = [player.x - 25, player.x + 5];
+                    } else {
+                        hitRangeX = [player.x, player.x + PLAYER_WIDTH + 15];
+                    }
+                } else {
+                    if (isBackhand) {
+                        hitRangeX = [player.x + PLAYER_WIDTH - 5, player.x + PLAYER_WIDTH + 25];
+                    } else {
+                        hitRangeX = [player.x - 15, player.x + PLAYER_WIDTH];
+                    }
+                }
+
+                const hitRangeY = [player.y - 10, player.y + PLAYER_HEIGHT];
+
+                if (shuttle.x > hitRangeX[0] && shuttle.x < hitRangeX[1] &&
+                    shuttle.y > hitRangeY[0] && shuttle.y < hitRangeY[1]) {
+
+                    if (shuttle.state === 'ready' && shuttle.lastHit === playerId) {
+                        shuttle.state = 'flying';
+                        const dir = playerId === 'p1' ? 1 : -1;
+                        shuttle.vx = dir * SERVE_POWER * (isBackhand ? 0.7 : 0.5);
+                        shuttle.vy = -SERVE_POWER * (isBackhand ? 1.0 : 0.8);
+
+                        // 确保发球有足够角度
+                        const adjusted = ensureMinimumAngle(shuttle.vx, shuttle.vy, playerId);
+                        shuttle.vx = adjusted.vx;
+                        shuttle.vy = adjusted.vy;
+
+                        const color = playerId === 'p1' ? '#10b981' :
+                            (playerId === 'p2' ? '#ef4444' : '#f59e0b');
+                        createHitParticles(shuttle.x, shuttle.y, color, isBackhand);
+                        messageBox.innerHTML = `<i class="fas fa-running mr-2"></i>比赛开始！${isBackhand ? '（后摆发球）' : ''}`;
+                        SoundManager.hit();
+                        shuttle.lastHitTime = currentTime;
+                        break;
+                    }
+
+                    if (shuttle.state === 'flying') {
+                        const canHit = (shuttle.lastHit !== playerId) ||
+                            (aiDifficulty === 'hard' && (currentTime - shuttle.lastHitTime > DOUBLE_HIT_COOLDOWN)) ||
+                            (aiDifficulty === 'infinite-hell' && (currentTime - shuttle.lastHitTime > DOUBLE_HIT_COOLDOWN)) ||
+                            (aiDifficulty === 'invincible' && (currentTime - shuttle.lastHitTime > DOUBLE_HIT_COOLDOWN));
+
+                        if (canHit) {
+                            const centerPlayerX = player.x + PLAYER_WIDTH / 2;
+                            const centerPlayerY = player.y + PLAYER_HEIGHT / 2;
+
+                            let hitPower, angleFactor;
+                            if (isBackhand) {
+                                hitPower = 15 + Math.abs(player.vy * 0.7);
+                                angleFactor = 0.3;
+                                createSmashParticles(shuttle.x, shuttle.y, playerId === 'p1' ? '#10b981' :
+                                    (playerId === 'p2' ? '#ef4444' : '#f59e0b'));
+                                SoundManager.smashHit();
+                            } else {
+                                hitPower = 12 + Math.abs(player.vy * 0.5);
+                                angleFactor = 0.5;
+                                createHitParticles(shuttle.x, shuttle.y, playerId === 'p1' ? '#10b981' :
+                                    (playerId === 'p2' ? '#ef4444' : '#f59e0b'));
+                                SoundManager.hit();
+                            }
+
+                            const angle = Math.atan2(shuttle.y - centerPlayerY, shuttle.x - centerPlayerX);
+                            shuttle.vx = Math.cos(angle) * hitPower * (isBackhand ? -1 : 1);
+                            shuttle.vy = Math.sin(angle) * hitPower * angleFactor;
+
+                            // 确保击球有足够角度，避免垂直运动
+                            const adjusted = ensureMinimumAngle(shuttle.vx, shuttle.vy, playerId);
+                            shuttle.vx = adjusted.vx;
+                            shuttle.vy = adjusted.vy;
+
+                            if (playerId === 'p1' && shuttle.vx < 0) shuttle.vx *= -1;
+                            if ((playerId === 'p2' || playerId === 'p3') && shuttle.vx > 0) shuttle.vx *= -1;
+
+                            shuttle.vy = Math.min(isBackhand ? -10 : -8, shuttle.vy);
+                            shuttle.lastHit = playerId;
+                            shuttle.lastHitTime = currentTime;
+
+                            // 修复：不败金身模式：玩家成功回击，增加连击
+                            if (isInvincibleMode && playerId === 'p1') {
+                                playerCombo++;
+                                if (playerCombo > bestComboScore) {
+                                    bestComboScore = playerCombo;
+                                    localStorage.setItem('bestCombo', bestComboScore);
+                                }
+                                updateComboDisplay();
+                                SoundManager.combo(playerCombo);
+
+                                // 显示连击奖励
+                                addComboBonus(shuttle.x, shuttle.y, playerCombo);
+
+                                // 更新消息
+                                messageBox.innerHTML = `<i class="fas fa-bolt mr-2 text-yellow-400"></i>连击 ${playerCombo}！继续！`;
+                            }
+
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (shuttle.state === 'ready') {
+            const serverPlayer = gameState.players[shuttle.lastHit];
+            if (serverPlayer) {
+                shuttle.x = serverPlayer.x + PLAYER_WIDTH / 2;
+                shuttle.y = serverPlayer.y - 10;
+            }
+            return;
+        }
+
+        if (shuttle.state === 'flying') {
+            shuttle.x += shuttle.vx;
+            shuttle.y += shuttle.vy;
+            shuttle.vy += GRAVITY * 0.5;
+            shuttle.vx *= (1 - DRAG);
+            shuttle.vy *= (1 - DRAG * 0.1);
+
+            if (shuttle.y + SHUTTLE_RADIUS >= GROUND_Y) {
+                shuttle.y = GROUND_Y - SHUTTLE_RADIUS;
+                shuttle.state = 'ready';
+
+                if (isInvincibleMode) {
+                    // 不败金身模式：球落地，挑战结束
+                    endInvincibleChallenge();
+                    return;
+                } else {
+                    let scorer = null;
+                    let msg = "";
+                    if (shuttle.x < netX) {
+                        if (aiDifficulty === 'infinite-hell') {
+                            scorer = 'p2';
+                            gameState.players.p2.score++;
+                            gameState.players.p3.score++;
+                            msg = "无间地狱 AI 得分!";
+                        } else {
+                            scorer = 'p2';
+                            msg = gameMode === 'pve' ? "电脑 AI 得分!" : "P2 得分! (落在P1场地)";
+                        }
+                    } else {
+                        scorer = 'p1';
+                        msg = "P1 得分! (落在AI场地)";
+                    }
+                    if (scorer) {
+                        if (scorer !== 'p2' || aiDifficulty !== 'infinite-hell') {
+                            gameState.players[scorer].score++;
+                        }
+                        shuttle.lastHit = scorer;
+                        gameState.status = 'scored';
+                        messageBox.innerHTML = `<i class="fas fa-star text-yellow-400 mr-2"></i>${msg}`;
+                        const scoreElement = scorer === 'p1' ? scoreP1 : scoreP2;
+                        scoreElement.classList.add('score-animate');
+                        if (scoreAnimationTimer) clearTimeout(scoreAnimationTimer);
+                        scoreAnimationTimer = setTimeout(() => {
+                            scoreElement.classList.remove('score-animate');
+                        }, 500);
+                        const color = scorer === 'p1' ? '#10b981' : '#ef4444';
+                        createScoreParticles(shuttle.x, shuttle.y, color);
+                        SoundManager.score();
+
+                        // 修复：得分后自动开始下一回合，不显示开始回合按钮
+                        checkWinCondition();
+                    }
+                }
+                return;
+            }
+
+            if (shuttle.x - SHUTTLE_RADIUS < 0 || shuttle.x + SHUTTLE_RADIUS > CANVAS_WIDTH) {
+                shuttle.vx *= -0.8;
+                shuttle.x = Math.max(SHUTTLE_RADIUS, Math.min(CANVAS_WIDTH - SHUTTLE_RADIUS, shuttle.x));
+                SoundManager.wall();
+            }
+
+            if (shuttle.y - SHUTTLE_RADIUS < 0) {
+                shuttle.vy *= -0.8;
+                shuttle.y = SHUTTLE_RADIUS;
+                SoundManager.wall();
+            }
+
+            if (shuttle.x > netX - SHUTTLE_RADIUS && shuttle.x < netX + SHUTTLE_RADIUS && shuttle.y > netTop) {
+                shuttle.vx *= -0.7;
+                if (shuttle.y > netTop && shuttle.vy > 0) {
+                    shuttle.vy *= -0.5;
+                }
+                if (shuttle.x < netX) {
+                    shuttle.x = netX - SHUTTLE_RADIUS;
+                } else {
+                    shuttle.x = netX + SHUTTLE_RADIUS;
+                }
+                SoundManager.wall();
+            }
+        }
+    }
+
+    // 不败金身模式挑战结束
+    function endInvincibleChallenge() {
+        gameState.status = 'finished';
+
+        // 保存最高记录
+        if (playerCombo > bestComboScore) {
+            bestComboScore = playerCombo;
+            localStorage.setItem('bestCombo', bestComboScore);
+        }
+
+        // 显示结果
+        finalCombo.textContent = playerCombo;
+        finalBest.textContent = bestComboScore;
+
+        // 根据连击数显示不同消息
+        if (playerCombo >= 50) {
+            resultMessage.textContent = "传奇般的表现！你是真正的羽球之神！";
+        } else if (playerCombo >= 30) {
+            resultMessage.textContent = "无敌的存在！无人能敌！";
+        } else if (playerCombo >= 20) {
+            resultMessage.textContent = "大师级表现！太强了！";
+        } else if (playerCombo >= 10) {
+            resultMessage.textContent = "非常出色！继续努力！";
+        } else if (playerCombo >= 5) {
+            resultMessage.textContent = "不错的表现！加油！";
+        } else {
+            resultMessage.textContent = "继续练习，你会更棒的！";
+        }
+
+        // 播放音效
+        if (playerCombo >= 20) {
+            SoundManager.victoryFanfare();
+            createVictoryConfetti();
+        } else if (playerCombo >= 10) {
+            SoundManager.win();
+        } else {
+            SoundManager.comboBreak();
+        }
+
+        // 显示结果弹窗
+        resultOverlay.classList.remove('hidden');
+        invincibleStats.classList.remove('hidden'); // 显示连击统计
+
+        // 更新按钮显示
+        resetBtn.classList.remove('hidden');
+        playAgainBtn.classList.remove('hidden');
+        startGameBtn.classList.add('hidden');
+        gameStatus.textContent = '挑战结束';
+        gameStatus.className = 'font-bold text-red-400';
+    }
+
+    function checkWinCondition() {
+        let p1Score = gameState.players.p1.score;
+        let p2Score = gameState.players.p2.score;
+
+        if (aiDifficulty === 'infinite-hell' && gameState.players.p3) {
+            p2Score = Math.max(p2Score, gameState.players.p3.score);
+        }
+
+        const WINNING_SCORE = 5;
+        if (p1Score >= WINNING_SCORE || p2Score >= WINNING_SCORE) {
+            const winnerId = p1Score > p2Score ? 'P1' : 'P2';
+            gameState.status = 'finished';
+
+            resetBtn.classList.remove('hidden');
+            playAgainBtn.classList.remove('hidden');
+            startGameBtn.classList.add('hidden');
+
+            showResultOverlay(winnerId);
+
+            SoundManager.win();
+
+            if ((gameMode === 'pvp' && winnerId === 'P1') || (gameMode === 'pve' && winnerId === 'P1')) {
+                setTimeout(() => SoundManager.victoryFanfare(), 500);
+                createVictoryConfetti();
+            } else if (gameMode === 'pve' && winnerId === 'P2') {
+                SoundManager.lose();
+            } else if (gameMode === 'pvp') {
+                SoundManager.win();
+            }
+        } else {
+            // 修复：自动开始下一回合，不显示开始回合按钮
+            setTimeout(() => {
+                setRoundState();
+                gameState.status = 'playing';
+                messageBox.innerHTML = '<i class="fas fa-running mr-2"></i>比赛进行中！';
+                gameStatus.textContent = '游戏中';
+                gameStatus.className = 'font-bold text-green-400';
+            }, 1500);
+            scoreP1.textContent = gameState.players.p1.score;
+            scoreP2.textContent = gameState.players.p2.score;
+        }
+    }
+
+    function showResultOverlay(winnerId) {
+        const isPlayer1Winner = winnerId === 'P1';
+
+        // 隐藏不败金身模式的连击统计
+        invincibleStats.classList.add('hidden');
+
+        if (isPlayer1Winner) {
+            resultIcon.className = 'fas fa-trophy text-8xl mb-6 text-yellow-400';
+            resultTitle.className = 'text-7xl font-extrabold mb-6 tracking-wider win-text';
+            resultTitle.textContent = 'WIN!';
+            if (aiDifficulty === 'infinite-hell') {
+                resultMessage.textContent = '奇迹！你击败了无间地狱双AI！';
+            } else {
+                resultMessage.textContent = gameMode === 'pve' ? '恭喜你击败了AI！' : '恭喜P1获胜！';
+            }
+        } else {
+            resultIcon.className = 'fas fa-skull-crossbones text-8xl mb-6 text-gray-400';
+            resultTitle.className = 'text-7xl font-extrabold mb-6 tracking-wider lose-text';
+            resultTitle.textContent = 'LOSE';
+            if (aiDifficulty === 'infinite-hell') {
+                resultMessage.textContent = '无间地狱双AI太强了！再来挑战！';
+            } else {
+                resultMessage.textContent = gameMode === 'pve' ? '再接再厉！AI这次更强！' : 'P2获胜！继续努力！';
+            }
+        }
+
+        resultOverlay.classList.remove('hidden');
+    }
+
+    function playAgain() {
+        resultOverlay.classList.add('hidden');
+        confettiParticles = [];
+        particles = [];
+        comboBonusElements = [];
+
+        // 完全重置游戏数据
+        resetGameData();
+
+        // 确保状态为等待开始
+        gameState.status = 'waiting';
+
+        // 显示开始回合按钮，隐藏再来一局按钮
+        startGameBtn.classList.remove('hidden');
+        playAgainBtn.classList.add('hidden');
+        pauseBtn.classList.remove('hidden');
+
+        // 更新状态显示
+        gameStatus.textContent = '准备中';
+        gameStatus.className = 'font-bold text-green-400';
+        if (isInvincibleMode) {
+            playerCombo = 0;
+            updateComboDisplay();
+            messageBox.innerHTML = '<i class="fas fa-crown mr-2 text-yellow-400"></i>挑战模式：接住AI的球增加连击！球落地即结束';
+            startGameBtn.innerHTML = '<i class="fas fa-play-circle mr-2"></i>开始挑战 <span class="text-sm ml-2">(空格)</span>';
+        } else {
+            messageBox.innerHTML = '<i class="fas fa-info-circle mr-2"></i>点击"开始回合"发球 <span class="text-sm text-yellow-300">(空格)</span>';
+            startGameBtn.innerHTML = '<i class="fas fa-play-circle mr-2"></i>开始回合 <span class="text-sm ml-2">(空格)</span>';
+        }
+
+        // 确保玩家和球的位置重置
+        setRoundState();
+        render();
+    }
+
+    function render() {
+        ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        // 天空背景
+        const skyGradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+        skyGradient.addColorStop(0, '#0f172a');
+        skyGradient.addColorStop(0.4, '#1e293b');
+        skyGradient.addColorStop(1, '#334155');
+        ctx.fillStyle = skyGradient;
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        // 绘制云朵
+        backgroundElements.clouds.forEach(cloud => drawCloud(cloud));
+
+        // 绘制远处树木
+        backgroundElements.trees.forEach(tree => {
+            ctx.save();
+            ctx.globalAlpha = tree.depth;
+            drawTree(tree);
+            ctx.restore();
+        });
+
+        // 绘制草地
+        backgroundElements.grass.forEach(grass => drawGrass(grass));
+
+        // 地面
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_Y);
+
+        // 地面细节
+        ctx.fillStyle = '#475569';
+        for (let i = 0; i < 10; i++) {
+            const stoneX = Math.random() * CANVAS_WIDTH;
+            const stoneY = GROUND_Y + Math.random() * 5;
+            const stoneSize = 3 + Math.random() * 7;
+            ctx.beginPath();
+            ctx.arc(stoneX, stoneY, stoneSize, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 地面边线
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        ctx.lineTo(CANVAS_WIDTH, GROUND_Y);
+        ctx.stroke();
+
+        // 球网
+        const netGradient = ctx.createLinearGradient(CANVAS_WIDTH / 2, GROUND_Y - NET_HEIGHT, CANVAS_WIDTH / 2, GROUND_Y);
+        netGradient.addColorStop(0, '#f8fafc');
+        netGradient.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = netGradient;
+        ctx.fillRect(CANVAS_WIDTH / 2 - 5, GROUND_Y - NET_HEIGHT, 10, NET_HEIGHT);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(CANVAS_WIDTH / 2 - 6, GROUND_Y - NET_HEIGHT, 12, 3);
+
+        // 绘制玩家
+        const playersToDraw = aiDifficulty === 'infinite-hell' ? ['p1', 'p2', 'p3'] : ['p1', 'p2'];
+
+        for (const playerId of playersToDraw) {
+            const player = gameState.players[playerId];
+            if (!player) continue;
+
+            let color;
+            if (playerId === 'p1') color = 'var(--player1-color)';
+            else if (playerId === 'p2') color = 'var(--player2-color)';
+            else color = 'var(--player3-color)';
+
+            if (gameMode === 'pve' && playerId === 'p2') color = 'var(--ai-color)';
+
+            // 不败金身模式：金色特效
+            if (aiDifficulty === 'invincible' && playerId === 'p2') {
+                ctx.shadowColor = '#FFD700';
+                ctx.shadowBlur = 20;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+                const goldGradient = ctx.createLinearGradient(player.x, player.y, player.x, player.y + PLAYER_HEIGHT);
+                goldGradient.addColorStop(0, '#FFD700');
+                goldGradient.addColorStop(0.5, '#FFA500');
+                goldGradient.addColorStop(1, '#B8860B');
+                ctx.fillStyle = goldGradient;
+            } else {
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 15;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.fillStyle = color;
+            }
+
+            ctx.beginPath();
+
+            let bodyX = player.x;
+            let bodyY = player.y;
+
+            ctx.roundRect(bodyX, bodyY, PLAYER_WIDTH, PLAYER_HEIGHT, 5);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+
+            if (player.isHitting) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+                if (playerId === 'p1') {
+                    if (player.isBackhand) {
+                        ctx.fillRect(bodyX - 20, bodyY + 10, 20, 6);
+                    } else {
+                        ctx.fillRect(bodyX + PLAYER_WIDTH, bodyY + 10, 20, 6);
+                    }
+                } else {
+                    if (player.isBackhand) {
+                        ctx.fillRect(bodyX + PLAYER_WIDTH, bodyY + 10, 20, 6);
+                    } else {
+                        ctx.fillRect(bodyX - 20, bodyY + 10, 20, 6);
+                    }
+                }
+
+                if (player.isBackhand) {
+                    ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+                    ctx.beginPath();
+                    ctx.arc(playerId === 'p1' ? bodyX - 10 : bodyX + PLAYER_WIDTH + 10,
+                        bodyY + 13, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 粒子效果
+        renderParticles();
+
+        // 羽毛球
+        const shuttle = gameState.shuttle;
+        if (shuttle && gameState.status !== 'menu') {
+            ctx.shadowColor = '#fbbf24';
+            ctx.shadowBlur = 5;
+
+            ctx.save();
+            ctx.translate(shuttle.x, shuttle.y);
+
+            let angle = 0;
+            if (shuttle.state === 'flying') {
+                angle = Math.atan2(shuttle.vy, shuttle.vx);
+            } else {
+                angle = -Math.PI / 2;
+                if (shuttle.lastHit === 'p1') angle = -Math.PI / 2 - 0.2;
+                if (shuttle.lastHit === 'p2' || shuttle.lastHit === 'p3') angle = -Math.PI / 2 + 0.2;
+                ctx.globalAlpha = (Math.sin(Date.now() / 200) + 1) / 2 * 0.5 + 0.5;
+            }
+            ctx.rotate(angle);
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-14, -7);
+            ctx.lineTo(-14, 7);
+            ctx.closePath();
+            ctx.fillStyle = 'var(--shuttle-feather)';
+            ctx.fill();
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 6, -Math.PI/2, Math.PI/2);
+            ctx.fillStyle = 'var(--shuttle-cork)';
+            ctx.fill();
+
+            ctx.restore();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function gameLoop() {
+        if (isPaused) {
+            gameLoopRequest = requestAnimationFrame(gameLoop);
+            return;
+        }
+
+        // 修复：只有游戏进行中时才更新游戏逻辑
+        if (gameState.status === 'playing') {
+            if (gameMode === 'pve') {
+                updateAI();
+            }
+            updatePlayer('p1', inputStateP1);
+            updatePlayer('p2', inputStateP2);
+            if (aiDifficulty === 'infinite-hell' && gameState.players.p3) {
+                updatePlayer('p3', inputStateP3);
+            }
+            updateShuttle();
+            updateParticles();
+        }
+
+        render();
+        gameLoopRequest = requestAnimationFrame(gameLoop);
+    }
+
+    function togglePause() {
+        if (gameState.status === 'menu' || gameState.status === 'finished') return;
+        isPaused = !isPaused;
+        if (isPaused) {
+            pauseOverlay.classList.remove('hidden');
+            pauseBtn.innerHTML = '<i class="fas fa-play mr-2"></i>继续';
+            gameStatus.textContent = '已暂停';
+            gameStatus.className = 'font-bold text-yellow-400';
+        } else {
+            pauseOverlay.classList.add('hidden');
+            pauseBtn.innerHTML = '<i class="fas fa-pause mr-2"></i>暂停';
+            if (gameState.status === 'playing') {
+                gameStatus.textContent = '游戏中';
+                gameStatus.className = 'font-bold text-green-400';
+            }
+        }
+    }
+
+    function handleKeyDown(e) {
+        if (gameState.status === 'menu') return;
+
+        // 空格键 - 修复：关联开始回合按钮
+        if (e.key === ' ') {
+            e.preventDefault();
+
+            if (gameState.status === 'finished') {
+                // 游戏结束状态：再来一局
+                playAgain();
+                return;
+            } else if (gameState.status === 'waiting') {
+                // 等待开始状态：开始游戏
+                startRound();
+                return;
+            }
+        }
+
+        if (e.key.toLowerCase() === 'p') {
+            togglePause();
+            e.preventDefault();
+            return;
+        }
+        if (isPaused) return;
+
+        let player = null;
+        let input = null;
+
+        if (e.key.toLowerCase() === 'a') {
+            player = 'p1'; input = inputStateP1; input.dx = -1;
+        } else if (e.key.toLowerCase() === 'd') {
+            player = 'p1'; input = inputStateP1; input.dx = 1;
+        } else if (e.key.toLowerCase() === 'w') {
+            player = 'p1'; input = inputStateP1; input.jump = true; input.hit = true;
+        } else if (e.key.toLowerCase() === 'l') {
+            // 新增：站立击球（不跳跃）
+            player = 'p1'; input = inputStateP1; input.normalHit = true;
+        } else if (e.key.toLowerCase() === 'j') {
+            player = 'p1'; input = inputStateP1; input.backhand = true; input.hit = true;
+        }
+        else if (gameMode === 'pvp') {
+            if (e.key === 'ArrowLeft') {
+                player = 'p2'; input = inputStateP2; input.dx = -1;
+            } else if (e.key === 'ArrowRight') {
+                player = 'p2'; input = inputStateP2; input.dx = 1;
+            } else if (e.key === 'ArrowUp') {
+                player = 'p2'; input = inputStateP2; input.jump = true; input.hit = true;
+            } else if (e.key === '2' || e.key === 'Numpad2') {
+                // 新增：小键盘2站立击球（不跳跃）
+                player = 'p2'; input = inputStateP2; input.normalHit = true;
+            } else if (e.key === '1' || e.key === 'Numpad1' || e.key === 'End') {
+                player = 'p2'; input = inputStateP2; input.backhand = true; input.hit = true;
+            }
+        }
+        if (player && input) {
+            e.preventDefault();
+        }
+    }
+
+    function handleKeyUp(e) {
+        if (e.key.toLowerCase() === 'p') return;
+        if (isPaused) return;
+
+        // 玩家1按键释放
+        if (e.key.toLowerCase() === 'a' || e.key.toLowerCase() === 'd') {
+            inputStateP1.dx = 0;
+        } else if (e.key.toLowerCase() === 'w') {
+            inputStateP1.jump = false;
+            inputStateP1.hit = false;
+        } else if (e.key.toLowerCase() === 'l') {
+            inputStateP1.normalHit = false;
+        } else if (e.key.toLowerCase() === 'j') {
+            inputStateP1.backhand = false;
+            inputStateP1.hit = false;
+        }
+        else if (gameMode === 'pvp') {
+            // 玩家2按键释放
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                inputStateP2.dx = 0;
+            } else if (e.key === 'ArrowUp') {
+                inputStateP2.jump = false;
+                inputStateP2.hit = false;
+            } else if (e.key === '2' || e.key === 'Numpad2') {
+                inputStateP2.normalHit = false;
+            } else if (e.key === '1' || e.key === 'Numpad1' || e.key === 'End') {
+                inputStateP2.backhand = false;
+                inputStateP2.hit = false;
+            }
+        }
+    }
+
+    function start() {
+        if (!gameLoopRequest) {
+            gameLoop();
+        }
+        document.body.addEventListener('click', () => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }, { once: true });
+    }
+
+    function initLocalGame() {
+        if (!CanvasRenderingContext2D.prototype.roundRect) {
+            CanvasRenderingContext2D.prototype.roundRect = function(x, y, width, height, radius) {
+                if (width < 2 * radius) radius = width / 2;
+                if (height < 2 * radius) radius = height / 2;
+                this.beginPath();
+                this.moveTo(x + radius, y);
+                this.arcTo(x + width, y, x + width, y + height, radius);
+                this.arcTo(x + width, y + height, x, y + height, radius);
+                this.arcTo(x, y + height, x, y, radius);
+                this.arcTo(x, y, x + width, y, radius);
+                this.closePath();
+                return this;
+            };
+        }
+
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        startGameBtn.addEventListener('click', () => {
+            if(gameState.status === 'waiting') {
+                startRound();
+            }
+        });
+        resetBtn.addEventListener('click', resetToMenu);
+        playAgainBtn.addEventListener('click', playAgain);
+        pauseBtn.addEventListener('click', togglePause);
+        document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keyup', handleKeyUp);
+
+        initBackgroundElements();
+        start();
+    }
+
+    window.onload = initLocalGame;
+    window.playAgain = playAgain;
+    window.resetToMenu = resetToMenu;
+    window.togglePause = togglePause;
+</script>
+</body>
+</html>
